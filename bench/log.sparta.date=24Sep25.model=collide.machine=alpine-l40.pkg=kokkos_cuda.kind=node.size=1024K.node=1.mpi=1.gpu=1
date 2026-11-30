@@ -1,0 +1,218 @@
+SPARTA (24 Sep 2025)
+KOKKOS mode is enabled sparta/src/KOKKOS/kokkos.cpp:50)
+  requested 1 GPU(s) per node
+  requested 1 thread(s) per MPI task
+Running on 1 MPI task(s)
+package kokkos
+# SPARTA bench/in.collide, unchanged except: the seed and the timed (last) run's length are
+# index variables with the original values as defaults (-v seed N, -v steps N), as SPARTA's
+# own *.gpu.steps decks parametrise the run length.  `-v reorder N` sets global particle/reorder
+# (default 0: off, SPARTA's default).  `-v statsevery N` sets the stats period (default: the
+# deck's).  GPU runs use SPARTA's own GPU protocol (bench/in.*.gpu.steps of sparta.github.io:
+# stats 100, particle/reorder 10 for collide and sphere) -- see bench/matrix.py GPU_PROTOCOL.
+# advect particles via VSS collisional flow on a uniform grid
+# particles reflect off global box boundaries
+
+variable            x index 10
+variable            y index 10
+variable            z index 10
+
+variable            lx equal $x*1.0e-5
+variable            lx equal 40*1.0e-5
+variable            ly equal $y*1.0e-5
+variable            ly equal 40*1.0e-5
+variable            lz equal $z*1.0e-5
+variable            lz equal 64*1.0e-5
+
+variable            n equal 10*$x*$y*$z
+variable            n equal 10*40*$y*$z
+variable            n equal 10*40*40*$z
+variable            n equal 10*40*40*64
+
+variable            seed index 12345
+variable            steps index 100
+seed                ${seed}
+seed                12346
+variable            reorder index 0
+global              particle/reorder ${reorder}
+global              particle/reorder 10
+dimension   	    3
+global              gridcut 1.0e-5
+
+boundary	    rr rr rr
+
+create_box  	    0 ${lx} 0 ${ly} 0 ${lz}
+create_box  	    0 0.0004 0 ${ly} 0 ${lz}
+create_box  	    0 0.0004 0 0.0004 0 ${lz}
+create_box  	    0 0.0004 0 0.0004 0 0.00064
+Created orthogonal box = (0 0 0) to (0.0004 0.0004 0.00064)
+create_grid 	    $x $y $z
+create_grid 	    40 $y $z
+create_grid 	    40 40 $z
+create_grid 	    40 40 64
+Created 102400 child grid cells
+  CPU time = 0.0243584 secs
+  create/ghost percent = 44.2625 55.7375
+
+balance_grid        rcb part
+Balance grid migrated 0 cells
+  CPU time = 0.0105959 secs
+  reassign/sort/migrate/ghost percent = 27.5619 1.80143 10.7394 59.8973
+
+species		    ar.species Ar
+mixture		    air Ar vstream 0.0 0.0 0.0 temp 273.15
+
+global              nrho 7.07043E22
+global              fnum 7.07043E6
+
+collide		    vss air ar.vss
+
+create_particles    air n $n
+create_particles    air n 1024000
+Created 1024000 particles
+  CPU time = 0.388156 secs
+
+variable            statsevery index 10
+stats		    ${statsevery}
+stats		    100
+compute             temp temp
+stats_style	    step cpu np nattempt ncoll c_temp
+
+# first equilibrate with large timestep to unsort particles
+# then benchmark with normal timestep
+
+timestep 	    7.00E-8
+run                 30
+Memory usage per proc in Mbytes:
+  particles (ave,min,max) = 105.115 105.115 105.115
+  grid      (ave,min,max) = 19.5763 19.5763 19.5763
+  surf      (ave,min,max) = 0 0 0
+  modify    (ave,min,max) = 0 0 0
+  total     (ave,min,max) = 124.692 124.692 124.692
+Step CPU Np Natt Ncoll c_temp 
+       0            0  1024000        0        0    273.09285 
+      30   0.14477986  1024000  1026166   723414    273.09285 
+Loop time of 0.144806 on 1 procs for 30 steps with 1024000 particles
+Performance: 207.174 timesteps/s, 212.147 Mparticle-step/s
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Move    | 0.051858   | 0.051858   | 0.051858   |   0.0 | 35.81
+Coll    | 0.070219   | 0.070219   | 0.070219   |   0.0 | 48.49
+Sort    | 0.0067628  | 0.0067628  | 0.0067628  |   0.0 |  4.67
+Comm    | 0.0010599  | 0.0010599  | 0.0010599  |   0.0 |  0.73
+Modify  | 0          | 0          | 0          |   0.0 |  0.00
+Output  | 0.014799   | 0.014799   | 0.014799   |   0.0 | 10.22
+MPI Sync| 6.2088e-05 | 6.2088e-05 | 6.2088e-05 |   0.0 |  0.04
+Other   |            | 4.533e-05  |            |       |  0.03
+
+Particle moves    = 30720000 (30.7M)
+Cells touched     = 150773759 (151M)
+Particle comms    = 0 (0K)
+Boundary collides = 2683525 (2.68M)
+Boundary exits    = 0 (0K)
+SurfColl checks   = 0 (0K)
+SurfColl occurs   = 0 (0K)
+Surf reactions    = 0 (0K)
+Collide attempts  = 29738937 (29.7M)
+Collide occurs    = 21599399 (21.6M)
+Reactions         = 0 (0K)
+Particles stuck   = 0
+Axisymm bad moves = 0
+
+Particle-moves/CPUsec/proc: 2.12147e+08
+Particle-moves/step: 1.024e+06
+Cell-touches/particle/step: 4.908
+Particle comm iterations/step: 1
+Particle fraction communicated: 0
+Particle fraction colliding with boundary: 0.0873543
+Particle fraction exiting boundary: 0
+Surface-checks/particle/step: 0
+Surface-collisions/particle/step: 0
+Surf-reactions/particle/step: 0
+Collision-attempts/particle/step: 0.968064
+Collisions/particle/step: 0.703105
+Reactions/particle/step: 0
+
+Particles: 1.024e+06 ave 1.024e+06 max 1.024e+06 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Cells:      102400 ave 102400 max 102400 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+GhostCell: 0 ave 0 max 0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+EmptyCell: 0 ave 0 max 0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+timestep 	    7.00E-9
+run                 ${steps}
+run                 1000
+Memory usage per proc in Mbytes:
+  particles (ave,min,max) = 105.115 105.115 105.115
+  grid      (ave,min,max) = 19.5763 19.5763 19.5763
+  surf      (ave,min,max) = 0 0 0
+  modify    (ave,min,max) = 0 0 0
+  total     (ave,min,max) = 124.692 124.692 124.692
+Step CPU Np Natt Ncoll c_temp 
+      30            0  1024000  1026166   723414    273.09285 
+     100  0.072927117  1024000    98274    72214    273.09285 
+     200   0.17456876  1024000   101423    72506    273.09285 
+     300   0.28064949  1024000   102923    72273    273.09285 
+     400   0.38875172  1024000   103775    72163    273.09285 
+     500   0.49376247  1024000   104456    72427    273.09285 
+     600    0.5990748  1024000   104940    72109    273.09285 
+     700   0.70336024  1024000   105369    72237    273.09285 
+     800   0.80648288  1024000   106054    72315    273.09285 
+     900   0.91024618  1024000   106056    72209    273.09285 
+    1000    1.0135577  1024000   106606    72729    273.09285 
+    1030    1.0499273  1024000   106575    72331    273.09285 
+Loop time of 1.04994 on 1 procs for 1000 steps with 1024000 particles
+Performance: 952.438 timesteps/s, 975.297 Mparticle-step/s
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Move    | 0.38669    | 0.38669    | 0.38669    |   0.0 | 36.83
+Coll    | 0.33113    | 0.33113    | 0.33113    |   0.0 | 31.54
+Sort    | 0.18221    | 0.18221    | 0.18221    |   0.0 | 17.35
+Comm    | 0.026169   | 0.026169   | 0.026169   |   0.0 |  2.49
+Modify  | 0          | 0          | 0          |   0.0 |  0.00
+Output  | 0.12003    | 0.12003    | 0.12003    |   0.0 | 11.43
+MPI Sync| 0.0019306  | 0.0019306  | 0.0019306  |   0.0 |  0.18
+Other   |            | 0.001785   |            |       |  0.17
+
+Particle moves    = 1024000000 (1.02B)
+Cells touched     = 1424239310 (1.42B)
+Particle comms    = 0 (0K)
+Boundary collides = 8949986 (8.95M)
+Boundary exits    = 0 (0K)
+SurfColl checks   = 0 (0K)
+SurfColl occurs   = 0 (0K)
+Surf reactions    = 0 (0K)
+Collide attempts  = 103625517 (104M)
+Collide occurs    = 72330381 (72.3M)
+Reactions         = 0 (0K)
+Particles stuck   = 0
+Axisymm bad moves = 0
+
+Particle-moves/CPUsec/proc: 9.75297e+08
+Particle-moves/step: 1.024e+06
+Cell-touches/particle/step: 1.39086
+Particle comm iterations/step: 1
+Particle fraction communicated: 0
+Particle fraction colliding with boundary: 0.00874022
+Particle fraction exiting boundary: 0
+Surface-checks/particle/step: 0
+Surface-collisions/particle/step: 0
+Surf-reactions/particle/step: 0
+Collision-attempts/particle/step: 0.101197
+Collisions/particle/step: 0.0706351
+Reactions/particle/step: 0
+
+Particles: 1.024e+06 ave 1.024e+06 max 1.024e+06 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Cells:      102400 ave 102400 max 102400 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+GhostCell: 0 ave 0 max 0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+EmptyCell: 0 ave 0 max 0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0

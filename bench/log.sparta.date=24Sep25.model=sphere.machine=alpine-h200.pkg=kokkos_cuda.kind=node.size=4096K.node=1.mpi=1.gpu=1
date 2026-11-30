@@ -1,0 +1,264 @@
+SPARTA (24 Sep 2025)
+KOKKOS mode is enabled sparta/src/KOKKOS/kokkos.cpp:50)
+  requested 1 GPU(s) per node
+  requested 1 thread(s) per MPI task
+Running on 1 MPI task(s)
+package kokkos
+# SPARTA bench/in.sphere, unchanged except: the seed and the timed (last) run's length are
+# index variables with the original values as defaults (-v seed N, -v steps N), as SPARTA's
+# own *.gpu.steps decks parametrise the run length.  `-v reorder N` sets global particle/reorder
+# (default 0: off, SPARTA's default).  `-v statsevery N` sets the stats period (default: the
+# deck's).  GPU runs use SPARTA's own GPU protocol (bench/in.*.gpu.steps of sparta.github.io:
+# stats 100, particle/reorder 10 for collide and sphere) -- see bench/matrix.py GPU_PROTOCOL.
+# flow around a sphere on a uniform grid
+# particles are created initially and input at boundaries at stream velocity
+
+variable            x index 10
+variable            y index 10
+variable            z index 10
+
+variable            n equal 10*$x*$y*$z
+variable            n equal 10*64*$y*$z
+variable            n equal 10*64*80*$z
+variable            n equal 10*64*80*80
+variable            fnum equal 7.33e+21/v_n
+
+variable            seed index 12345
+variable            steps index 1000
+seed                ${seed}
+seed                12346
+variable            reorder index 0
+global              particle/reorder ${reorder}
+global              particle/reorder 10
+dimension   	    3
+global              nrho 7.03E18
+global              fnum ${fnum}
+global              fnum 1.78955078125e+15
+timestep 	    1.E-5
+global              gridcut 0.1
+global              surfmax 300
+
+boundary	    o o o
+create_box          -5.0 5.0 -5.0 5.0 -5.0 5.0
+Created orthogonal box = (-5 -5 -5) to (5 5 5)
+create_grid         $x $y $z
+create_grid         64 $y $z
+create_grid         64 80 $z
+create_grid         64 80 80
+Created 409600 child grid cells
+  CPU time = 0.0598278 secs
+  create/ghost percent = 31.6571 68.3429
+
+balance_grid        rcb cell
+Balance grid migrated 0 cells
+  CPU time = 0.0397945 secs
+  reassign/sort/migrate/ghost percent = 17.7621 1.47075 14.2594 66.5078
+
+species		    ar.species Ar
+
+mixture             air Ar frac 1.0
+mixture 	    air group species
+mixture             air Ar vstream 2500.0 0.0 0.0 temp 300.00
+
+fix		    in emit/face air all
+
+collide		    vss air ar.vss
+
+read_surf	    data.sphere
+  1200 triangles
+  -1 1 xlo xhi
+  -1 1 ylo yhi
+  -1 1 zlo zhi
+  0.100631 min triangle edge length
+  0.00439601 min triangle area
+  1040 0 = cells overlapping surfs, overlap cells with unmarked corner pts
+  184 tiny edges removed
+  407376 1184 1040 = cells outside/inside/overlapping surfs
+  1040 = surf cells with 1,2,etc splits
+  995.862 995.862 = cell-wise and global flow volume
+  CPU time = 0.0816676 secs
+  read/check/sort/surf2grid/ghost/inout/particle percent = 4.44194 0.438931 7.09781 57.4138 30.6075 42.1739 0.000404077
+  surf2grid time = 0.0468884 secs
+  map/comm1/comm2/comm3/comm4/split percent = 31.9082 0.317552 26.6476 2.44446 4.86058 21.5882
+surf_collide	    1 diffuse 300.0 1.0
+surf_modify         all collide 1
+
+create_particles    air n 0
+WARNING: Created unexpected # of particles: 3912092 versus 3912103 sparta/src/create_particles.cpp:445)
+Created 3912092 particles
+  CPU time = 0.791701 secs
+
+fix                 3 balance 100 1.1 rcb part
+collide_modify      vremax 100 yes
+
+#compute             1 grid all all nrho mass u v w
+#fix                 1 ave/grid all 10 100 1000 c_1[*] ave running
+#dump                1 grid all 1000 tmp_flow.* id xc yc zc f_1[*]
+
+#compute             2 surf all all press ke
+#fix		    2 ave/surf all 10 100 1000 c_2[*] ave running
+#dump                2 surf all 1000 tmp_surf.* id f_2[*]
+
+compute             g grid all all n
+compute             max reduce max c_g[1]
+
+stats_style	    step cpu np nattempt ncoll nscoll c_max
+variable            statsevery index 100
+stats		    ${statsevery}
+stats		    100
+
+# equilibrate flow for 1000 steps
+# then benchmark for 1000 steps
+
+run 		    1000
+WARNING: One or more fix inflow faces oppose streaming velocity sparta/src/fix_emit_face.cpp:210)
+Memory usage per proc in Mbytes:
+  particles (ave,min,max) = 399.174 399.174 399.174
+  grid      (ave,min,max) = 75.2289 75.2289 75.2289
+  surf      (ave,min,max) = 0.151062 0.151062 0.151062
+  modify    (ave,min,max) = 6.25 6.25 6.25
+  total     (ave,min,max) = 480.804 480.804 480.804
+Step CPU Np Natt Ncoll Nscoll c_max 
+       0            0  3912092        0        0        0           11 
+     100   0.87152015  3913067     1433     1241      451           93 
+     200    1.7408367  3921844     1825     1594      459           96 
+     300    2.6129577  3953254     1940     1660      460          105 
+     400    3.4930192  3996015     2037     1755      499          101 
+     500    4.3805278  4026334     2063     1809      499          100 
+     600    5.2734622  4044575     2045     1769      466          107 
+     700    6.1684288  4050820     2066     1839      540          105 
+     800    7.0641475  4053116     1999     1723      479          103 
+     900    7.9652158  4053589     1992     1708      477          101 
+    1000    8.8609226  4053599     2076     1808      529           96 
+Loop time of 8.86093 on 1 procs for 1000 steps with 4053599 particles
+Performance: 112.855 timesteps/s, 457.469 Mparticle-step/s
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Move    | 7.7529     | 7.7529     | 7.7529     |   0.0 | 87.50
+Coll    | 0.21492    | 0.21492    | 0.21492    |   0.0 |  2.43
+Sort    | 0.2391     | 0.2391     | 0.2391     |   0.0 |  2.70
+Comm    | 0.081459   | 0.081459   | 0.081459   |   0.0 |  0.92
+Modify  | 0.451      | 0.451      | 0.451      |   0.0 |  5.09
+Output  | 0.12144    | 0.12144    | 0.12144    |   0.0 |  1.37
+MPI Sync| 9.6609e-05 | 9.6609e-05 | 9.6609e-05 |   0.0 |  0.00
+Other   |            | 4.293e-05  |            |       |  0.00
+
+Particle moves    = 4010720999 (4.01B)
+Cells touched     = 4773262571 (4.77B)
+Particle comms    = 0 (0K)
+Boundary collides = 0 (0K)
+Boundary exits    = 11245039 (11.2M)
+SurfColl checks   = 111427854 (111M)
+SurfColl occurs   = 477801 (0.478M)
+Surf reactions    = 0 (0K)
+Collide attempts  = 58847044 (58.8M)
+Collide occurs    = 44856519 (44.9M)
+Reactions         = 0 (0K)
+Particles stuck   = 0
+Axisymm bad moves = 0
+
+Particle-moves/CPUsec/proc: 4.5263e+08
+Particle-moves/step: 4.01072e+06
+Cell-touches/particle/step: 1.19013
+Particle comm iterations/step: 1
+Particle fraction communicated: 0
+Particle fraction colliding with boundary: 0
+Particle fraction exiting boundary: 0.00280375
+Surface-checks/particle/step: 0.0277825
+Surface-collisions/particle/step: 0.000119131
+Surf-reactions/particle/step: 0
+Collision-attempts/particle/step: 0.0146724
+Collisions/particle/step: 0.0111842
+Reactions/particle/step: 0
+
+Particles: 4.0536e+06 ave 4.0536e+06 max 4.0536e+06 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Cells:      409600 ave 409600 max 409600 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+GhostCell: 0 ave 0 max 0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+EmptyCell: 0 ave 0 max 0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Surfs:    1200 ave 1200 max 1200 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+GhostSurf: 0 ave 0 max 0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+collide_modify      vremax 100 no
+run                 ${steps}
+run                 1000
+WARNING: One or more fix inflow faces oppose streaming velocity sparta/src/fix_emit_face.cpp:210)
+Memory usage per proc in Mbytes:
+  particles (ave,min,max) = 399.174 399.174 399.174
+  grid      (ave,min,max) = 75.2289 75.2289 75.2289
+  surf      (ave,min,max) = 0.151062 0.151062 0.151062
+  modify    (ave,min,max) = 6.25 6.25 6.25
+  total     (ave,min,max) = 480.804 480.804 480.804
+Step CPU Np Natt Ncoll Nscoll c_max 
+    1000            0  4053599     2076     1808        0           96 
+    1100   0.89640381  4053400     2072     1791      521          117 
+    1200    1.7923836  4052396     2050     1761      482          103 
+    1300    2.6883316  4052751     2070     1798      473          100 
+    1400    3.5845812  4055246     2055     1783      437          114 
+    1500    4.4804683  4055515     2067     1789      509          101 
+    1600    5.3774504  4055588     2060     1787      479          101 
+    1700    6.2799271  4054642     2079     1815      521          107 
+    1800    7.1764555  4054299     2102     1820      519           98 
+    1900    8.0736133  4054062     2047     1778      463           95 
+    2000    8.9697509  4055163     2061     1793      478          103 
+Loop time of 8.96976 on 1 procs for 1000 steps with 4055163 particles
+Performance: 111.486 timesteps/s, 452.093 Mparticle-step/s
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Move    | 7.8579     | 7.8579     | 7.8579     |   0.0 | 87.60
+Coll    | 0.22331    | 0.22331    | 0.22331    |   0.0 |  2.49
+Sort    | 0.24192    | 0.24192    | 0.24192    |   0.0 |  2.70
+Comm    | 0.079927   | 0.079927   | 0.079927   |   0.0 |  0.89
+Modify  | 0.44645    | 0.44645    | 0.44645    |   0.0 |  4.98
+Output  | 0.12008    | 0.12008    | 0.12008    |   0.0 |  1.34
+MPI Sync| 8.6127e-05 | 8.6127e-05 | 8.6127e-05 |   0.0 |  0.00
+Other   |            | 4.269e-05  |            |       |  0.00
+
+Particle moves    = 4065644741 (4.07B)
+Cells touched     = 4841486512 (4.84B)
+Particle comms    = 0 (0K)
+Boundary collides = 0 (0K)
+Boundary exits    = 11387002 (11.4M)
+SurfColl checks   = 117005771 (117M)
+SurfColl occurs   = 490771 (0.491M)
+Surf reactions    = 0 (0K)
+Collide attempts  = 61998513 (62M)
+Collide occurs    = 47265639 (47.3M)
+Reactions         = 0 (0K)
+Particles stuck   = 0
+Axisymm bad moves = 0
+
+Particle-moves/CPUsec/proc: 4.53261e+08
+Particle-moves/step: 4.06564e+06
+Cell-touches/particle/step: 1.19083
+Particle comm iterations/step: 1
+Particle fraction communicated: 0
+Particle fraction colliding with boundary: 0
+Particle fraction exiting boundary: 0.00280079
+Surface-checks/particle/step: 0.0287791
+Surface-collisions/particle/step: 0.000120712
+Surf-reactions/particle/step: 0
+Collision-attempts/particle/step: 0.0152494
+Collisions/particle/step: 0.0116256
+Reactions/particle/step: 0
+
+Particles: 4.05516e+06 ave 4.05516e+06 max 4.05516e+06 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Cells:      409600 ave 409600 max 409600 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+GhostCell: 0 ave 0 max 0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+EmptyCell: 0 ave 0 max 0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Surfs:    1200 ave 1200 max 1200 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+GhostSurf: 0 ave 0 max 0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
